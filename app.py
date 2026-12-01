@@ -836,6 +836,11 @@ with mtf_tab:
                     "RR": visible_mtf["RR"],
                     "Signal": visible_mtf["Signal"],
                 })
+                st.caption(
+                    "Planned Entry FVG के midpoint पर है; SL CRT M2 sweep extreme के बाहर ATR buffer सहित है; "
+                    "Target 1 = 2R और Target 2 = 3R. Retest confirm होने तक Signal WAIT रहेगा. "
+                    "Entry (confirmed) केवल completed retest candle के बाद भरेगा।"
+                )
                 st.dataframe(compact_mtf, use_container_width=True, hide_index=True)
                 csv = compact_mtf.to_csv(index=False).encode("utf-8-sig")
                 st.download_button(
