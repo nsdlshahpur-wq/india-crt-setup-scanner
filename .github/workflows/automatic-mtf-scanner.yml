@@ -2,8 +2,9 @@ name: Automatic All-India MTF CRT Scanner
 
 on:
   schedule:
-    # Every 5 minutes on weekdays; script enforces 09:15–15:30 IST.
-    - cron: "*/5 3-10 * * 1-5"
+    # Hourly on weekdays at 09:30, 10:30, ... 15:30 India time (UTC cron).
+    # Script enforces the Indian cash-market session.
+    - cron: "0 4-10 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
