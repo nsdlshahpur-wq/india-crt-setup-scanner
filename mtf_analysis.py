@@ -215,6 +215,7 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
         "Target": None, "Target 1 (2R)": None, "Target 2 (3R)": None,
         "Risk Points": None, "RR": None, "Signal": "WAIT",
         "Alignment": "WAIT — CRT HISTORY", "Entry Status": "WAIT",
+        "Setup Stage": "WAIT — CRT HISTORY",
         "CRT Close": None, "Entry-TF Close": None, "CISD Time": None,
     }
     if len(htf) < 2 or len(htf_all) < 3:
@@ -253,15 +254,23 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
             "CISD Time": str(cisd["time"]) if cisd["time"] is not None else None}
     if not cisd["confirmed"]:
         base.update({"Alignment": f"WAIT — {entry_tf} CISD NOT CONFIRMED",
-                     "Entry Status": f"WAIT {entry_tf} CISD"})
+                     "Entry Status": f"WAIT — {entry_tf} CISD PENDING",
+                     "Setup Stage": f"WAIT — {entry_tf} CISD PENDING"})
         return base
 
     entry_setup = _find_fvg_retest(lower[lower.index > pd.Timestamp(cisd["time"])],
                                    direction, cisd["time"], entry_tf)
-    base.update({"Entry Zone": "FVG" if entry_setup["fvg_low"] is not None else "—",
-                 "FVG Low": entry_setup["fvg_low"], "FVG High": entry_setup["fvg_high"],
-                 "Alignment": f"WAIT — {entry_tf} FVG RETEST",
-                 "Entry Status": entry_setup["status"]})
+    fvg_formed = entry_setup["fvg_low"] is not None and entry_setup["fvg_high"] is not None
+    base.update({
+        "Entry Zone": "FVG" if fvg_formed else "NOT FORMED",
+        "FVG Low": entry_setup["fvg_low"], "FVG High": entry_setup["fvg_high"],
+        "Setup Stage": f"FVG FORMED — {entry_tf} RETEST PENDING" if fvg_formed
+                       else f"WAIT — {entry_tf} FVG NOT FORMED",
+        "Alignment": f"WAIT — {entry_tf} FVG RETEST" if fvg_formed
+                     else f"WAIT — {entry_tf} FVG NOT FORMED",
+        "Entry Status": entry_setup["status"] if fvg_formed
+                        else f"WAIT — {entry_tf} FVG NOT FORMED",
+    })
     # Publish a provisional trade plan as soon as a post-CISD FVG exists.
     # Keep Signal=WAIT until a completed retest candle confirms the entry.
     planned = entry_setup.get("planned_entry")
