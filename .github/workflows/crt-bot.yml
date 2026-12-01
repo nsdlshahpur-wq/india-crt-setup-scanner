@@ -2,9 +2,10 @@ name: NIFTY 50 + BSE CRT Monitor Bot
 
 on:
   schedule:
-    # Hourly on weekdays at 09:30, 10:30, ... 15:30 India time (UTC cron).
+    # Weekdays: pre-market scan at 09:00 IST, then 10:15, 11:15, ... 15:15 IST.
     # GitHub scheduled workflows are best-effort and may be delayed.
-    - cron: "0 4-10 * * 1-5"
+    - cron: "30 3 * * 1-5"
+    - cron: "45 4-9 * * 1-5"
   workflow_dispatch:
 
 permissions:
