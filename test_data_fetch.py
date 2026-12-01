@@ -22,7 +22,7 @@ def test_download_market_data_returns_requested_key_for_bare_symbol(monkeypatch)
     )
     calls = []
 
-    def fake_download(tickers, period):
+    def fake_download(tickers, period, interval="1d"):
         calls.append(tickers)
         return frame.copy()
 
@@ -41,7 +41,7 @@ def test_missing_batch_symbol_retries_individually(monkeypatch):
         cols = pd.MultiIndex.from_product([[ticker], ["Open", "High", "Low", "Close"]])
         return pd.DataFrame([[10, 12, 9, 11], [11, 13, 10, 12]], index=index, columns=cols)
 
-    def fake_download(tickers, period):
+    def fake_download(tickers, period, interval="1d"):
         if len(tickers) > 1:
             return make("GOOD.NS")
         return make(tickers[0])
