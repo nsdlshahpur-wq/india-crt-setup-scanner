@@ -1,9 +1,9 @@
 """Scheduled read-only MTF CRT scanner for the full Indian market universe.
 
-GitHub Actions invokes this every five minutes during the Indian cash session.
-To avoid hammering Yahoo Finance, each run scans a rotating batch of the full
-NSE/BSE/SME + mapped-index universe. It is NOT a full-universe refresh every
-five minutes. Telegram delivery is optional via repository Actions secrets.
+GitHub Actions runs this once per hour during the Indian cash-market session.
+Each hourly run scans the next rotating batch of the NSE/BSE/SME + mapped-index
+universe to limit Yahoo Finance requests. The whole universe is NOT rescanned
+in every hourly run. Telegram delivery is optional via Actions secrets.
 """
 from __future__ import annotations
 
@@ -34,7 +34,6 @@ def load_seen() -> set[str]:
 
 def save_seen(seen: set[str]) -> None:
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    # Bound state growth while retaining recent de-duplication keys.
     STATE_PATH.write_text(json.dumps(sorted(seen)[-20000:], indent=2), encoding="utf-8")
 
 
@@ -65,13 +64,11 @@ def main() -> int:
         universe["Symbol"].fillna("").astype(str).str.strip().ne("")
     ].drop_duplicates(subset=["Symbol"]).reset_index(drop=True)
 
-    # Rotate through the entire universe on successive 5-minute slots.
-    # GitHub scheduled jobs can be delayed, so the slot is time-derived rather
-    # than relying on a mutable cursor file.
+    # The scheduled workflow is hourly, so rotate batches by IST hour.
     total = len(universe)
     batches = max(1, (total + BATCH_SIZE - 1) // BATCH_SIZE)
-    slot = int(now.timestamp() // 300)
-    batch_no = slot % batches
+    hour_slot = int(now.timestamp() // 3600)
+    batch_no = hour_slot % batches
     start = batch_no * BATCH_SIZE
     selected = universe.iloc[start : min(start + BATCH_SIZE, total)]
     print(
