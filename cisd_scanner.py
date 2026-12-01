@@ -270,8 +270,8 @@ def backtest_cisd(data_5m: pd.DataFrame, config: CISDConfig | None = None,
 CRT_MODELS = [
     {"name": "1H", "rule": "1h", "duration": pd.Timedelta(hours=1), "entry_rule": "5min", "entry_label": "5M"},
     {"name": "4H", "rule": "4h", "duration": pd.Timedelta(hours=4), "entry_rule": "5min", "entry_label": "5M"},
-    {"name": "Daily", "rule": "1D", "duration": pd.Timedelta(days=1), "entry_rule": "5min", "entry_label": "5M"},
-    {"name": "Weekly", "rule": "W-FRI", "duration": pd.Timedelta(days=7), "entry_rule": "5min", "entry_label": "5M"},
+    {"name": "Daily", "rule": "1D", "duration": pd.Timedelta(days=1), "entry_rule": "30min", "entry_label": "30M"},
+    {"name": "Weekly", "rule": "W-FRI", "duration": pd.Timedelta(days=7), "entry_rule": "4h", "entry_label": "4H"},
 ]
 
 def _resample_crt_bars(five: pd.DataFrame, rule: str) -> pd.DataFrame:
@@ -289,9 +289,11 @@ def _resample_crt_bars(five: pd.DataFrame, rule: str) -> pd.DataFrame:
             parts.append(bars)
         return pd.concat(parts).sort_index() if parts else pd.DataFrame()
     if rule == "1D":
-        return frame.groupby(frame.index.date).agg(
+        daily = frame.groupby(frame.index.date).agg(
             {"Open": "first", "High": "max", "Low": "min", "Close": "last"}
-        ).set_axis(pd.to_datetime(sorted(frame.index.date)))
+        )
+        daily.index = pd.to_datetime(daily.index)
+        return daily
     daily = _resample_crt_bars(five, "1D")
     if daily.empty:
         return daily
