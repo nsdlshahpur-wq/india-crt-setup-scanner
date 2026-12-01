@@ -103,9 +103,27 @@ def main() -> int:
 
     save_state(seen)
     print(f"Downloaded {len(price_map)}/{len(symbols)} symbols; errors={len(errors)}; fresh signals={len(fresh)}")
-    if not fresh:
-        print("No new confirmed CRT entries.")
-        return 0
+    lines = [
+        "🇮🇳 NIFTY 50 + BSE CRT BOT — SCAN COMPLETE",
+        f"Completed: {datetime.now(IST).strftime('%d-%b-%Y %I:%M:%S %p IST')}",
+        f"Downloaded: {len(price_map)}/{len(symbols)} | Errors: {len(errors)} | New confirmed setups: {len(fresh)}",
+        "",
+    ]
+    if fresh:
+        for item in fresh[:30]:
+            lines.extend([
+                f"{item['setup']} | {item['symbol']} — {item['name']} ({item['exchange']})",
+                f"Entry ₹{item['entry']:.2f} | SL ₹{item['sl']:.2f} | M1 Target ₹{item['target']:.2f}",
+                f"Zone: {item['zone']} | Candle: {item['last_candle']}",
+                "",
+            ])
+        if len(fresh) > 30:
+            lines.append(f"...and {len(fresh) - 30} more signals.")
+    else:
+        lines.append("No new confirmed Daily CRT entry in this scan.")
+    lines.append("Read-only alert. Verify chart/data; no orders are placed.")
+    telegram_send("\\n".join(lines))
+    return 0
 
     lines = [
         "🇮🇳 NIFTY 50 + BSE CRT BOT — NEW CONFIRMED DAILY SETUP",
