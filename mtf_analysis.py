@@ -1,7 +1,9 @@
-"""NIFTY intraday CRT + CISD strategy.
+"""Multi-timeframe CRT scanner using the user's approved CRT -> Entry map.
 
-CRT is detected only on Weekly/Daily/4H/1H. 15m confirms CISD;
-5m supplies the FVG retest/entry trigger. Closed candles only.
+Monthly->Daily, Weekly->4H, Daily->30M, 4H->5M, 1H->5M.
+CRT is evaluated on completed higher-timeframe candles. CISD and the
+post-CISD FVG retest are both evaluated on the mapped entry timeframe.
+Read-only: this module never places broker orders.
 """
 from __future__ import annotations
 
@@ -10,18 +12,24 @@ import pandas as pd
 import yfinance as yf
 from data_fetch import yahoo_ticker
 
-CRT_SPECS = [
-    {"CRT": "1H", "period": "60d", "interval": "60m", "duration": "1h"},
-    {"CRT": "4H", "period": "60d", "interval": "60m", "resample": "4h", "duration": "4h"},
-    {"CRT": "Daily", "period": "2y", "interval": "1d", "duration": "1d"},
-    {"CRT": "Weekly", "period": "5y", "interval": "1wk", "duration": "7d"},
+# Yahoo Finance intervals and history windows. 4H bars are resampled from 60m.
+PAIR_SPECS = [
+    {"CRT": "Monthly", "period": "10y", "interval": "1mo", "duration": "1mo",
+     "ENTRY": "Daily"},
+    {"CRT": "Weekly", "period": "10y", "interval": "1wk", "duration": "7d",
+     "ENTRY": "4H"},
+    {"CRT": "Daily", "period": "5y", "interval": "1d", "duration": "1d",
+     "ENTRY": "30M"},
+    {"CRT": "4H", "period": "60d", "interval": "60m", "resample": "4h",
+     "duration": "4h", "ENTRY": "5M"},
+    {"CRT": "1H", "period": "60d", "interval": "60m", "duration": "1h",
+     "ENTRY": "5M"},
 ]
-# Compatibility alias for existing multi-symbol UI imports; these are CRT-only
-# models now. Entry is always sequential 15M CISD -> 5M FVG retest.
-PAIR_SPECS = CRT_SPECS
-
+CRT_SPECS = PAIR_SPECS
 ENTRY_SPECS = {
-    "15M": {"period": "60d", "interval": "15m"},
+    "Daily": {"period": "5y", "interval": "1d"},
+    "4H": {"period": "730d", "interval": "60m", "resample": "4h"},
+    "30M": {"period": "60d", "interval": "30m"},
     "5M": {"period": "60d", "interval": "5m"},
 }
 MIN_RR = 2.0
@@ -54,7 +62,6 @@ def clean_ohlc(frame: pd.DataFrame) -> pd.DataFrame:
 
 def closed_bars(frame: pd.DataFrame) -> pd.DataFrame:
     data = clean_ohlc(frame)
-    # Conservatively exclude the latest possibly-forming candle.
     return data.iloc[:-1] if len(data) > 1 else pd.DataFrame()
 
 
@@ -88,15 +95,15 @@ def _atr(frame: pd.DataFrame, length: int = 14) -> float:
     return max(float(value) if pd.notna(value) else TICK_SIZE, TICK_SIZE)
 
 
-def _find_15m_cisd(frame: pd.DataFrame, direction: int) -> dict[str, Any]:
-    """CISD: body close through the open of the preceding opposing delivery run."""
+def _find_cisd(frame: pd.DataFrame, direction: int, tf: str) -> dict[str, Any]:
+    """CISD close through the open of the preceding opposing delivery run."""
     data = closed_bars(frame)
+    wait = f"WAIT {tf} CISD"
     if len(data) < 4:
-        return {"confirmed": False, "time": None, "line": None, "status": "WAIT 15M CISD"}
+        return {"confirmed": False, "time": None, "line": None, "status": wait}
     for i in range(1, len(data)):
         row = data.iloc[i]
         if direction == 1:
-            # Bullish reversal: preceding contiguous bearish candle run.
             if float(row.Close) <= float(row.Open):
                 continue
             j = i - 1
@@ -107,7 +114,7 @@ def _find_15m_cisd(frame: pd.DataFrame, direction: int) -> dict[str, Any]:
             line = float(data.Open.iloc[j])
             if float(row.Close) > line:
                 return {"confirmed": True, "time": data.index[i], "line": line,
-                        "status": "BULLISH CISD"}
+                        "status": f"BULLISH {tf} CISD"}
         else:
             if float(row.Close) >= float(row.Open):
                 continue
@@ -119,21 +126,21 @@ def _find_15m_cisd(frame: pd.DataFrame, direction: int) -> dict[str, Any]:
             line = float(data.Open.iloc[j])
             if float(row.Close) < line:
                 return {"confirmed": True, "time": data.index[i], "line": line,
-                        "status": "BEARISH CISD"}
-    return {"confirmed": False, "time": None, "line": None, "status": "WAIT 15M CISD"}
+                        "status": f"BEARISH {tf} CISD"}
+    return {"confirmed": False, "time": None, "line": None, "status": wait}
 
 
-def _find_5m_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time) -> dict[str, Any]:
+def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
+                     tf: str) -> dict[str, Any]:
     """Find a post-CISD three-candle FVG and a later confirmed retest candle."""
     data = closed_bars(frame)
+    empty = {"confirmed": False, "status": f"WAIT {tf} FVG RETEST", "entry": None,
+             "entry_time": None, "fvg_low": None, "fvg_high": None}
     if data.empty or cisd_time is None:
-        return {"confirmed": False, "status": "WAIT 5M ENTRY", "entry": None,
-                "entry_time": None, "fvg_low": None, "fvg_high": None}
+        return empty
     data = data[data.index > pd.Timestamp(cisd_time)]
     if len(data) < 4:
-        return {"confirmed": False, "status": "WAIT 5M FVG", "entry": None,
-                "entry_time": None, "fvg_low": None, "fvg_high": None}
-
+        return {**empty, "status": f"WAIT {tf} FVG"}
     zones = []
     for i in range(2, len(data)):
         a, c = data.iloc[i - 2], data.iloc[i]
@@ -141,7 +148,6 @@ def _find_5m_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time) -> dict[
             zones.append((i, float(a.High), float(c.Low)))
         elif direction == -1 and float(c.High) < float(a.Low):
             zones.append((i, float(c.High), float(a.Low)))
-
     for formed_i, zone_low, zone_high in reversed(zones):
         for i in range(formed_i + 1, len(data)):
             row = data.iloc[i]
@@ -155,30 +161,35 @@ def _find_5m_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time) -> dict[
             )
             if confirmed and i == len(data) - 1:
                 return {
-                    "confirmed": True, "status": "5M FVG RETEST CONFIRMED",
+                    "confirmed": True, "status": f"{tf} FVG RETEST CONFIRMED",
                     "entry": round(float(row.Close), 2),
                     "entry_time": data.index[i].strftime("%Y-%m-%d %H:%M"),
                     "fvg_low": round(zone_low, 2), "fvg_high": round(zone_high, 2),
                 }
-    return {"confirmed": False, "status": "WAIT 5M FVG RETEST", "entry": None,
-            "entry_time": None, "fvg_low": None, "fvg_high": None}
+    return empty
 
 
-def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, m15: pd.DataFrame,
-                          m5: pd.DataFrame, duration: str,
-                          crt_name: str) -> dict[str, Any]:
+def _bar_end(index_value, duration: str):
+    stamp = pd.Timestamp(index_value)
+    return stamp + pd.DateOffset(months=1) if duration == "1mo" else stamp + pd.Timedelta(duration)
+
+
+def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
+                          duration: str, crt_name: str, entry_tf: str) -> dict[str, Any]:
     htf_all = clean_ohlc(crt_frame)
     htf = closed_bars(htf_all)
     empty = {
-        "CRT Timeframe": crt_name, "CRT M1 High": None, "CRT M1 Low": None,
-        "CRT M2 High": None, "CRT M2 Low": None, "CRT M2 Close": None,
-        "CRT Sweep": "WAIT", "15M CISD": "WAIT", "CISD Reference": None,
-        "5M Entry Status": "WAIT", "FVG Low": None, "FVG High": None,
+        "CRT Timeframe": crt_name, "Entry Timeframe": entry_tf,
+        "CRT M1 High": None, "CRT M1 Low": None, "CRT M2 High": None,
+        "CRT M2 Low": None, "CRT M2 Close": None, "CRT Sweep": "WAIT",
+        "Sweep Direction": "—", "CISD Status": f"WAIT {entry_tf} CISD",
+        "CISD Reference": None, "Entry-TF CHoCH": f"WAIT {entry_tf} CISD",
+        "Entry Zone": "—", "FVG Low": None, "FVG High": None,
         "Entry Price": None, "Entry Time": None, "Stop Loss": None,
-        "Target 1 (2R)": None, "Target 2 (3R)": None, "Risk Points": None,
-        "RR": None, "Signal": "WAIT", "Alignment": "WAIT — CRT HISTORY",
-        "Entry Status": "WAIT", "CRT Close": None, "15M Close": None,
-        "5M Close": None, "CISD Time": None,
+        "Target": None, "Target 1 (2R)": None, "Target 2 (3R)": None,
+        "Risk Points": None, "RR": None, "Signal": "WAIT",
+        "Alignment": "WAIT — CRT HISTORY", "Entry Status": "WAIT",
+        "CRT Close": None, "Entry-TF Close": None, "CISD Time": None,
     }
     if len(htf) < 2 or len(htf_all) < 3:
         return empty
@@ -186,15 +197,14 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, m15: pd.DataFrame,
     m1, m2 = htf.iloc[-2], htf.iloc[-1]
     m1_high, m1_low = float(m1.High), float(m1.Low)
     m2_high, m2_low, m2_close = float(m2.High), float(m2.Low), float(m2.Close)
-    swept_low = m2_low < m1_low
-    swept_high = m2_high > m1_high
+    swept_low, swept_high = m2_low < m1_low, m2_high > m1_high
     reclaimed = m1_low < m2_close < m1_high
+    entry_closed = closed_bars(entry_frame)
     marked = {
         "CRT M1 High": round(m1_high, 2), "CRT M1 Low": round(m1_low, 2),
         "CRT M2 High": round(m2_high, 2), "CRT M2 Low": round(m2_low, 2),
         "CRT M2 Close": round(m2_close, 2), "CRT Close": round(m2_close, 2),
-        "15M Close": round(float(closed_bars(m15).Close.iloc[-1]), 2) if not closed_bars(m15).empty else None,
-        "5M Close": round(float(closed_bars(m5).Close.iloc[-1]), 2) if not closed_bars(m5).empty else None,
+        "Entry-TF Close": round(float(entry_closed.Close.iloc[-1]), 2) if not entry_closed.empty else None,
     }
     if swept_low and swept_high:
         return {**empty, **marked, "CRT Sweep": "DOUBLE SWEEP — REJECTED",
@@ -206,47 +216,45 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, m15: pd.DataFrame,
 
     direction = 1 if swept_low else -1
     side = "BULLISH" if direction == 1 else "BEARISH"
-    # Start lower-timeframe confirmation only after the M2 CRT candle is complete.
-    m2_end = htf.index[-1] + pd.Timedelta(duration)
-    m15_after = clean_ohlc(m15)
-    m15_after = m15_after[m15_after.index >= m2_end]
-    cisd = _find_15m_cisd(m15_after, direction)
+    m2_end = _bar_end(htf.index[-1], duration)
+    lower = clean_ohlc(entry_frame)
+    lower = lower[lower.index >= m2_end]
+    cisd = _find_cisd(lower, direction, entry_tf)
     base = {**empty, **marked, "CRT Sweep": f"{side} LIQUIDITY SWEEP",
+            "Sweep Direction": side,
             "CISD Reference": round(cisd["line"], 2) if cisd["line"] is not None else None,
-            "15M CISD": cisd["status"], "CISD Time": str(cisd["time"]) if cisd["time"] is not None else None}
+            "CISD Status": cisd["status"], "Entry-TF CHoCH": cisd["status"],
+            "CISD Time": str(cisd["time"]) if cisd["time"] is not None else None}
     if not cisd["confirmed"]:
-        base.update({"Alignment": "WAIT — 15M CISD NOT CONFIRMED",
-                     "Entry Status": "WAIT 15M CISD"})
+        base.update({"Alignment": f"WAIT — {entry_tf} CISD NOT CONFIRMED",
+                     "Entry Status": f"WAIT {entry_tf} CISD"})
         return base
 
-    m5_after = clean_ohlc(m5)
-    m5_after = m5_after[m5_after.index > pd.Timestamp(cisd["time"])]
-    entry_setup = _find_5m_fvg_retest(m5_after, direction, cisd["time"])
-    base.update({
-        "5M Entry Status": entry_setup["status"],
-        "FVG Low": entry_setup["fvg_low"], "FVG High": entry_setup["fvg_high"],
-        "Alignment": "WAIT — 5M ENTRY CONFIRMATION",
-        "Entry Status": entry_setup["status"],
-    })
+    entry_setup = _find_fvg_retest(lower[lower.index > pd.Timestamp(cisd["time"])],
+                                   direction, cisd["time"], entry_tf)
+    base.update({"Entry Zone": "FVG" if entry_setup["fvg_low"] is not None else "—",
+                 "FVG Low": entry_setup["fvg_low"], "FVG High": entry_setup["fvg_high"],
+                 "Alignment": f"WAIT — {entry_tf} FVG RETEST",
+                 "Entry Status": entry_setup["status"]})
     if not entry_setup["confirmed"]:
         return base
 
     entry = float(entry_setup["entry"])
-    atr = _atr(m5_after)
+    atr = _atr(lower)
     buffer = max(TICK_SIZE, atr * 0.10)
     sweep_extreme = m2_low if direction == 1 else m2_high
     stop = sweep_extreme - buffer if direction == 1 else sweep_extreme + buffer
     risk = entry - stop if direction == 1 else stop - entry
     if risk <= 0:
         return {**base, "Alignment": "REJECTED — INVALID STOP", "Entry Status": "REJECTED"}
-    t1 = entry + direction * 2.0 * risk
-    t2 = entry + direction * TARGET_R_MULTIPLE * risk
+    t1, t2 = entry + direction * 2.0 * risk, entry + direction * TARGET_R_MULTIPLE * risk
     base.update({
         "Entry Price": round(entry, 2), "Entry Time": entry_setup["entry_time"],
-        "Stop Loss": round(stop, 2), "Target 1 (2R)": round(t1, 2),
-        "Target 2 (3R)": round(t2, 2), "Risk Points": round(risk, 2),
-        "RR": "1:2 / 1:3", "Signal": "BUY" if direction == 1 else "SELL",
-        "Alignment": "CRT SWEEP + 15M CISD + 5M FVG RETEST CONFIRMED",
+        "Stop Loss": round(stop, 2), "Target": round(t2, 2),
+        "Target 1 (2R)": round(t1, 2), "Target 2 (3R)": round(t2, 2),
+        "Risk Points": round(risk, 2), "RR": "1:2 / 1:3",
+        "Signal": "BUY" if direction == 1 else "SELL",
+        "Alignment": f"CRT SWEEP + {entry_tf} CISD + {entry_tf} FVG RETEST CONFIRMED",
         "Entry Status": "ORDER",
     })
     return base
@@ -261,33 +269,32 @@ def analyze_mtf_symbol(symbol: str) -> tuple[pd.DataFrame, dict[str, str]]:
         key = (period, interval)
         if key not in cache:
             cache[key] = download(ticker, period, interval)
-        frame = cache[key]
-        return resample_ohlc(frame, resample) if resample else frame
+        return resample_ohlc(cache[key], resample) if resample else cache[key]
 
-    m15 = get_data(**ENTRY_SPECS["15M"])
-    m5 = get_data(**ENTRY_SPECS["5M"])
     rows = []
-    for spec in CRT_SPECS:
-        name = spec["CRT"]
+    for spec in PAIR_SPECS:
+        name, entry_tf = spec["CRT"], spec["ENTRY"]
         try:
             higher = get_data(spec["period"], spec["interval"], spec.get("resample"))
-            row = analyze_crt_cisd_pair(higher, m15, m5, spec["duration"], name)
-            # Compatibility fields retained for the scheduled scanner export.
-            row["HTF → LTF"] = f"{name} → 15M CISD → 5M Entry"
-            row["Entry Zone"] = "FVG" if row["FVG Low"] is not None else "—"
+            entry_spec = ENTRY_SPECS[entry_tf]
+            lower = get_data(entry_spec["period"], entry_spec["interval"],
+                             entry_spec.get("resample"))
+            row = analyze_crt_cisd_pair(higher, lower, spec["duration"], name, entry_tf)
+            row["HTF → LTF"] = f"{name} → {entry_tf} CISD → {entry_tf} FVG Entry"
+            row["Entry Zone"] = row.get("Entry Zone", "—")
             row["Retest Zone"] = row["Entry Zone"]
             row["Retest Price"] = (
                 round((row["FVG Low"] + row["FVG High"]) / 2, 2)
-                if row["FVG Low"] is not None and row["FVG High"] is not None else None
+                if row.get("FVG Low") is not None and row.get("FVG High") is not None else None
             )
-            row["Entry-TF CHoCH"] = "REPLACED BY 15M CISD"
             row["LTF Liquidity"] = row["CRT Sweep"]
-            row["LTF MSS"] = row["15M CISD"]
+            row["LTF MSS"] = row["CISD Status"]
             rows.append(row)
         except Exception as exc:
             errors[name] = f"{type(exc).__name__}: {str(exc)[:180]}"
-            rows.append({"CRT Timeframe": name, "HTF → LTF": f"{name} → 15M CISD → 5M Entry",
-                         "CRT Sweep": "DATA ERROR", "15M CISD": "—",
-                         "5M Entry Status": "—", "Signal": "WAIT",
-                         "Alignment": "DATA ERROR", "Entry Status": "WAIT"})
+            rows.append({"CRT Timeframe": name, "Entry Timeframe": entry_tf,
+                         "HTF → LTF": f"{name} → {entry_tf}",
+                         "CRT Sweep": "DATA ERROR", "Entry-TF CHoCH": "—",
+                         "Entry Zone": "—", "Entry Status": "WAIT",
+                         "Signal": "WAIT", "Alignment": "DATA ERROR"})
     return pd.DataFrame(rows), errors
