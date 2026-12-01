@@ -81,9 +81,11 @@ def main():
     pd.DataFrame(errors, columns=["Symbol","Timeframe","Error"]).to_csv(ERROR_PATH, index=False, encoding="utf-8-sig")
     save_seen(seen)
     print(f"{KIND}: rows={len(rows)}, new signals={len(fresh)}, errors={len(errors)}")
+    lines = [f"INDIA CRT MTF — {KIND.upper()} — SCAN COMPLETE",
+             f"Completed: {datetime.now(IST):%d-%b-%Y %I:%M:%S %p} IST",
+             f"Batch {batch_no+1}/{batches} | scanned {len(selected)} of {total} symbols",
+             f"Rows: {len(rows)} | New confirmed signals: {len(fresh)} | Errors: {len(errors)}", ""]
     if fresh:
-        lines = [f"INDIA CRT MTF — {KIND.upper()}", f"Time: {now:%d-%b-%Y %I:%M %p} IST",
-                 f"Batch {batch_no+1}/{batches} | {len(selected)} of {total} symbols", ""]
         for symbol, name, signal, rec, candle in fresh[:35]:
             side = "BUY" if signal in {"BULL ORDER","BUY"} else "SELL"
             lines.append(f"{side} | {symbol} — {name} | {rec.get('HTF → LTF')} | "
@@ -91,8 +93,10 @@ def main():
                 f"Zone: {rec.get('5M Entry Status',rec.get('Retest Zone',''))} | "
                 f"Entry: {rec.get('Entry Price')} | Candle: {candle}")
         if len(fresh)>35: lines.append(f"...and {len(fresh)-35} more.")
-        lines.append("Read-only alert. Verify data/chart; no broker orders are placed.")
-        send_telegram("\n".join(lines))
+    else:
+        lines.append("No new confirmed MTF entry signal in this batch.")
+    lines.append("Full scan rows and errors are attached as GitHub Actions artifacts. Read-only; no broker orders are placed.")
+    send_telegram("\\n".join(lines))
     return 0
 
 if __name__ == "__main__":
