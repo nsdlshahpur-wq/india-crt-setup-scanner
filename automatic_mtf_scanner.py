@@ -37,7 +37,7 @@ def send_telegram(message):
 
 def main():
     now = datetime.now(IST)
-    if now.weekday() >= 5 or not (time(9, 15) <= now.time() <= time(15, 30)):
+    if now.weekday() >= 5 or not (time(9, 0) <= now.time() <= time(15, 30)):
         print(f"Outside Indian cash-market session: {now.isoformat()}")
         return 0
     mode = "All Indian indices" if KIND == "indices" else "All NSE + BSE stocks + SME"
