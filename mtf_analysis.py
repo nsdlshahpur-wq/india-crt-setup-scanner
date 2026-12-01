@@ -34,7 +34,6 @@ ENTRY_SPECS = {
 }
 MIN_RR = 2.0
 TARGET_R_MULTIPLE = 3.0
-TICK_SIZE = 0.05
 
 
 def clean_ohlc(frame: pd.DataFrame) -> pd.DataFrame:
@@ -160,7 +159,7 @@ def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
         return empty
     # Use the latest post-CISD FVG as the provisional limit-entry zone.
     formed_i, zone_low, zone_high = zones[-1]
-    planned_mid = round(round(((zone_low + zone_high) / 2) / TICK_SIZE) * TICK_SIZE, 2)
+    planned_mid = round((zone_low + zone_high) / 2, 2)
     pending = {
         "confirmed": False, "invalidated": False, "status": f"WAIT {tf} FVG RETEST",
         "entry": None, "planned_entry": planned_mid,
