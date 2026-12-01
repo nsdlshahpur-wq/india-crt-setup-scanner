@@ -81,7 +81,7 @@ def test_new_backtest_returns_metrics_when_history_has_no_setup():
 def test_crt_entry_timeframe_alignment_matches_user_mapping():
     from cisd_scanner import CRT_MODELS
     mapping = {item["name"]: item["entry_label"] for item in CRT_MODELS}
-    assert mapping == {"1H": "5M", "4H": "15M", "Daily": "30M", "Weekly": "1H"}
+    assert mapping == {"1H": "5M", "4H": "5M", "Daily": "30M", "Weekly": "4H"}
 
 
 def test_zone_engine_exposes_all_four_retest_zone_types():
