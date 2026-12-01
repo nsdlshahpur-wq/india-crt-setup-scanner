@@ -264,13 +264,14 @@ def backtest_cisd(data_5m: pd.DataFrame, config: CISDConfig | None = None,
 
 
 # ---------------------------------------------------------------------------
-# Replacement strategy: multi-timeframe CRT -> 15M CISD -> 5M FVG retest.
+# Replacement strategy: multi-timeframe CRT -> 5M CISD -> 5M zone retest entry.
+# CISD confirmation and zone-retest entry intentionally use the same 5-minute bars.
 # The former standalone prior-day-liquidity-only entry model is superseded.
 CRT_MODELS = [
     {"name": "1H", "rule": "1h", "duration": pd.Timedelta(hours=1), "entry_rule": "5min", "entry_label": "5M"},
-    {"name": "4H", "rule": "4h", "duration": pd.Timedelta(hours=4), "entry_rule": "15min", "entry_label": "15M"},
-    {"name": "Daily", "rule": "1D", "duration": pd.Timedelta(days=1), "entry_rule": "30min", "entry_label": "30M"},
-    {"name": "Weekly", "rule": "W-FRI", "duration": pd.Timedelta(days=7), "entry_rule": "1h", "entry_label": "1H"},
+    {"name": "4H", "rule": "4h", "duration": pd.Timedelta(hours=4), "entry_rule": "5min", "entry_label": "5M"},
+    {"name": "Daily", "rule": "1D", "duration": pd.Timedelta(days=1), "entry_rule": "5min", "entry_label": "5M"},
+    {"name": "Weekly", "rule": "W-FRI", "duration": pd.Timedelta(days=7), "entry_rule": "5min", "entry_label": "5M"},
 ]
 
 def _resample_crt_bars(five: pd.DataFrame, rule: str) -> pd.DataFrame:
@@ -514,7 +515,8 @@ def backtest_crt_cisd(five: pd.DataFrame, config: CISDConfig | None = None,
                 "CRT M1 high": hi, "CRT M1 low": lo,
                 "CRT M2 high": float(m2.High), "CRT M2 low": float(m2.Low),
                 "sweep_extreme": extreme, "cisd_line": cisd_line,
-                "CISD timeframe": model["entry_label"], "zone_type": entry_setup["zone_type"],
+                "CISD timeframe": model["entry_label"], "Entry timeframe": model["entry_label"],
+                "zone_type": entry_setup["zone_type"],
                 "zone_low": entry_setup["zone_low"], "zone_high": entry_setup["zone_high"],
                 "cisd_time": cisd_time, "entry_time": entry_time,
                 "entry": entry, "stop_loss": stop, "target_1_2R": target2,
