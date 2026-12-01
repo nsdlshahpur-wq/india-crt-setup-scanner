@@ -1,9 +1,9 @@
 """Multi-symbol, multi-timeframe CRT scanner for all configured HTF/LTF pairs.
 
-Each symbol is evaluated on the same five pairs defined in mtf_analysis.PAIR_SPECS:
-Monthly->Daily, Weekly->4H, Daily->1H, 4H->5m and 1H->5m.
+Each symbol is evaluated on the five approved pairs defined in mtf_analysis.PAIR_SPECS:
+Monthly->Daily, Weekly->4H, Daily->30M, 4H->5M and 1H->5M.
 The CRT sequence is identical on every pair: HTF M1 range, HTF M2 one-side
-sweep/full-range reclaim, then LTF CHoCH, zone retest and directional close.
+sweep/full-range reclaim, then mapped-entry-timeframe CISD and FVG retest.
 Read-only; no broker orders are placed.
 """
 from __future__ import annotations

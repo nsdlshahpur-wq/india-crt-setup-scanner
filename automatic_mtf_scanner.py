@@ -72,12 +72,7 @@ def main():
                 fresh.append((symbol, name, signal, rec, candle))
         except Exception as exc:
             errors.append({"Symbol": symbol, "Timeframe": "ALL", "Error": f"{type(exc).__name__}: {str(exc)[:180]}"})
-    columns = ["Symbol","Name","HTF → LTF","HTF Liquidity","HTF MSS","LTF Liquidity","LTF MSS",
-        "Entry Zone","Retest Zone","Retest Price","Entry Price","Entry Time","Alignment",
-        "Entry Status","Signal","HTF Close","LTF Close","HTF Candle","LTF Candle",
-        "CRT Timeframe","CRT Sweep","15M CISD","5M Entry Status","Stop Loss",
-        "Target 1 (2R)","Target 2 (3R)","RR"]
-    pd.DataFrame(rows, columns=columns).to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
+    pd.DataFrame(rows).to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
     pd.DataFrame(errors, columns=["Symbol","Timeframe","Error"]).to_csv(ERROR_PATH, index=False, encoding="utf-8-sig")
     save_seen(seen)
     print(f"{KIND}: rows={len(rows)}, new signals={len(fresh)}, errors={len(errors)}")
@@ -90,7 +85,8 @@ def main():
             side = "BUY" if signal in {"BULL ORDER","BUY"} else "SELL"
             lines.append(f"{side} | {symbol} — {name} | {rec.get('HTF → LTF')} | "
                 f"{rec.get('CRT Sweep',rec.get('LTF Liquidity',''))} | "
-                f"Zone: {rec.get('5M Entry Status',rec.get('Retest Zone',''))} | "
+                f"Entry TF: {rec.get('Entry Timeframe', '')} | CISD: {rec.get('CISD Status', '')} | "
+                f"Zone: {rec.get('Entry Zone', rec.get('Retest Zone', ''))} | "
                 f"Entry: {rec.get('Entry Price')} | Candle: {candle}")
         if len(fresh)>35: lines.append(f"...and {len(fresh)-35} more.")
     else:

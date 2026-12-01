@@ -706,8 +706,9 @@ with backtest_tab:
 with mtf_tab:
     st.header("🧭 CRT Multiple Time Frame Analysis")
     st.caption(
-        "Index और Stocks की सूची से एक या कई symbols चुनकर CRT MTF scan करें. "
-        "मौजूदा CRT Scanner और Backtest के नियम इससे नहीं बदलते।"
+        "Approved CRT → Entry mapping: Monthly→Daily, Weekly→4H, Daily→30M, 4H→5M और 1H→5M. "
+        "CISD और FVG retest दोनों mapped Entry timeframe पर जाँचे जाते हैं. "
+        "मौजूदा Daily CRT Scanner और Backtest के नियम इससे नहीं बदलते।"
     )
     mtf_universe_mode = st.radio(
         "किस सूची को स्कैन करना है? (क्लिक करें)",
@@ -798,8 +799,8 @@ with mtf_tab:
             if not results_mtf.empty:
                 signal_filter = st.multiselect(
                     "Signal filter",
-                    ["BULL ORDER", "BEAR ORDER", "WAIT"],
-                    default=["BULL ORDER", "BEAR ORDER", "WAIT"],
+                    ["BUY", "SELL", "WAIT"],
+                    default=["BUY", "SELL", "WAIT"],
                     key="crt_mtf_signal_filter",
                 )
                 visible_mtf = results_mtf[results_mtf["Signal"].isin(signal_filter)].copy()
@@ -816,7 +817,9 @@ with mtf_tab:
                 compact_mtf = pd.DataFrame({
                     "Symbol": visible_mtf["Symbol"],
                     "Name": visible_mtf["Name"],
-                    "CRT (HTF → LTF)": visible_mtf["HTF → LTF"],
+                    "CRT (HTF → Entry)": visible_mtf["HTF → LTF"],
+                    "Entry Timeframe": visible_mtf["Entry Timeframe"],
+                    "CISD": visible_mtf["CISD Status"],
                     "M1 High": visible_mtf["CRT M1 High"],
                     "M1 Low": visible_mtf["CRT M1 Low"],
                     "M2 Sweep": visible_mtf["CRT Sweep"],
@@ -851,10 +854,9 @@ with mtf_tab:
                         use_container_width=True, hide_index=True
                     )
             st.caption(
-                "HTF→LTF pairs: Monthly→Daily, Weekly→4H, Daily→1H, 4H→5m और 1H→5m. "
-                "BULL/BEAR ORDER तभी दिखेगा जब दोनों timeframes पर same-direction sweep + MSS के बाद साझा FVG/IFVG/OB/BOB retest और confirmation मिले। "
-                "यह confirmation watchlist है; FVG/OB retest, exact entry/SL/target और broker order "
-                "execution इसमें शामिल नहीं हैं। Yahoo Finance intraday history सीमित/delayed हो सकती है; "
+                "CRT→Entry pairs: Monthly→Daily, Weekly→4H, Daily→30M, 4H→5M और 1H→5M. "
+                "हर pair में CRT sweep/reclaim के बाद CISD और FVG retest mapped Entry timeframe पर जाँचे जाते हैं। "
+                "BUY/SELL केवल confirmed FVG retest के बाद बनता है; यह research/watchlist है, broker order execution नहीं। Yahoo Finance intraday history सीमित/delayed हो सकती है; "
                 "नवीनतम संभावित incomplete candle analysis से हटाई जाती है।"
             )
     except Exception as exc:
@@ -863,12 +865,11 @@ with mtf_tab:
 with screener_tab:
     st.header("🔎 CRT Multi-Timeframe Multi-Symbol Screener")
     st.caption(
-        "हर selected symbol पर सभी पाँच timeframe pairs में एक ही CRT strategy लागू होगी: "
-        "HTF M1 range → HTF M2 one-side sweep + full-range reclaim → LTF CHoCH → "
-        "FVG / IFVG / OB / BOB retest → directional LTF close."
+        "हर selected symbol पर पाँच approved CRT→Entry pairs लागू होंगे: Monthly→Daily, Weekly→4H, Daily→30M, 4H→5M और 1H→5M. "
+        "CRT sweep/reclaim के बाद CISD और FVG retest उसी mapped Entry timeframe पर जाँचे जाते हैं."
     )
     st.info(
-        "Pairs: Monthly→Daily · Weekly→4H · Daily→1H · 4H→5m · 1H→5m. "
+        "Pairs: Monthly→Daily · Weekly→4H · Daily→30M · 4H→5M · 1H→5M. "
         "SL sweep candle के extreme पर और Target HTF M1 की opposite liquidity boundary पर. "
         "Scanner read-only है; broker orders नहीं देता।"
     )

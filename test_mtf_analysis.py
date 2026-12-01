@@ -1,20 +1,28 @@
-"""Tests for the revised CRT -> 15M CISD -> 5M entry architecture."""
+"""Tests for the approved CRT -> Entry timeframe mapping."""
 from mtf_analysis import CRT_SPECS, ENTRY_SPECS, PAIR_SPECS
 
 
-def test_crt_is_detected_only_on_higher_timeframes():
-    assert [item["CRT"] for item in CRT_SPECS] == ["1H", "4H", "Daily", "Weekly"]
-    assert all(item["CRT"] not in {"5M", "15M"} for item in CRT_SPECS)
+def test_all_five_approved_crt_entry_pairs_are_configured():
+    assert [(x["CRT"], x["ENTRY"]) for x in PAIR_SPECS] == [
+        ("Monthly", "Daily"),
+        ("Weekly", "4H"),
+        ("Daily", "30M"),
+        ("4H", "5M"),
+        ("1H", "5M"),
+    ]
+    assert CRT_SPECS == PAIR_SPECS
 
 
-def test_15m_and_5m_are_entry_timeframes_only():
-    assert set(ENTRY_SPECS) == {"15M", "5M"}
-    assert PAIR_SPECS == CRT_SPECS
+def test_each_mapped_entry_timeframe_has_a_data_source():
+    assert set(ENTRY_SPECS) == {"Daily", "4H", "30M", "5M"}
+    assert ENTRY_SPECS["Daily"]["interval"] == "1d"
+    assert ENTRY_SPECS["4H"]["resample"] == "4h"
+    assert ENTRY_SPECS["30M"]["interval"] == "30m"
+    assert ENTRY_SPECS["5M"]["interval"] == "5m"
 
 
-def test_crt_and_entry_timeframes_are_not_mixed():
+def test_each_pair_has_crt_interval_and_duration():
     for spec in CRT_SPECS:
         assert "interval" in spec
         assert "duration" in spec
-    assert ENTRY_SPECS["15M"]["interval"] == "15m"
-    assert ENTRY_SPECS["5M"]["interval"] == "5m"
+        assert spec["ENTRY"] in ENTRY_SPECS
