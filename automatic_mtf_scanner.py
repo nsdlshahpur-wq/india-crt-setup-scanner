@@ -72,12 +72,7 @@ def main():
                 fresh.append((symbol, name, signal, rec, candle))
         except Exception as exc:
             errors.append({"Symbol": symbol, "Timeframe": "ALL", "Error": f"{type(exc).__name__}: {str(exc)[:180]}"})
-    columns = ["Symbol","Name","HTF → LTF","HTF Liquidity","HTF MSS","LTF Liquidity","LTF MSS",
-        "Entry Zone","Retest Zone","Retest Price","Entry Price","Entry Time","Alignment",
-        "Entry Status","Signal","HTF Close","LTF Close","HTF Candle","LTF Candle",
-        "CRT Timeframe","CRT Sweep","15M CISD","5M Entry Status","Stop Loss",
-        "Target 1 (2R)","Target 2 (3R)","RR"]
-    pd.DataFrame(rows, columns=columns).to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
+    pd.DataFrame(rows).to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
     pd.DataFrame(errors, columns=["Symbol","Timeframe","Error"]).to_csv(ERROR_PATH, index=False, encoding="utf-8-sig")
     save_seen(seen)
     print(f"{KIND}: rows={len(rows)}, new signals={len(fresh)}, errors={len(errors)}")
