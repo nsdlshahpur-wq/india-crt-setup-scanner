@@ -130,6 +130,14 @@ def _find_cisd(frame: pd.DataFrame, direction: int, tf: str) -> dict[str, Any]:
     return {"confirmed": False, "time": None, "line": None, "status": wait}
 
 
+def _find_15m_cisd(frame: pd.DataFrame, direction: int) -> dict[str, Any]:
+    """Backward-compatible test/helper alias for the generic CISD detector."""
+    result = _find_cisd(frame, direction, "15M")
+    if result["confirmed"]:
+        result["status"] = "BULLISH CISD" if direction == 1 else "BEARISH CISD"
+    return result
+
+
 def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
                      tf: str) -> dict[str, Any]:
     """Find a post-CISD three-candle FVG and a later confirmed retest candle."""
@@ -167,6 +175,14 @@ def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
                     "fvg_low": round(zone_low, 2), "fvg_high": round(zone_high, 2),
                 }
     return empty
+
+
+def _find_5m_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time) -> dict[str, Any]:
+    """Backward-compatible alias for the generic mapped-timeframe FVG retest."""
+    result = _find_fvg_retest(frame, direction, cisd_time, "5M")
+    if result["confirmed"]:
+        result["status"] = "5M FVG RETEST CONFIRMED"
+    return result
 
 
 def _bar_end(index_value, duration: str):
