@@ -816,7 +816,9 @@ with mtf_tab:
                 compact_mtf = pd.DataFrame({
                     "Symbol": visible_mtf["Symbol"],
                     "Name": visible_mtf["Name"],
-                    "CRT (HTF → LTF)": visible_mtf["HTF → LTF"],
+                    "CRT (HTF → Entry)": visible_mtf["HTF → LTF"],
+                    "Entry Timeframe": visible_mtf["Entry Timeframe"],
+                    "CISD": visible_mtf["CISD Status"],
                     "M1 High": visible_mtf["CRT M1 High"],
                     "M1 Low": visible_mtf["CRT M1 Low"],
                     "M2 Sweep": visible_mtf["CRT Sweep"],
