@@ -85,7 +85,8 @@ def main():
             side = "BUY" if signal in {"BULL ORDER","BUY"} else "SELL"
             lines.append(f"{side} | {symbol} — {name} | {rec.get('HTF → LTF')} | "
                 f"{rec.get('CRT Sweep',rec.get('LTF Liquidity',''))} | "
-                f"Zone: {rec.get('5M Entry Status',rec.get('Retest Zone',''))} | "
+                f"Entry TF: {rec.get('Entry Timeframe', '')} | CISD: {rec.get('CISD Status', '')} | "
+                f"Zone: {rec.get('Entry Zone', rec.get('Retest Zone', ''))} | "
                 f"Entry: {rec.get('Entry Price')} | Candle: {candle}")
         if len(fresh)>35: lines.append(f"...and {len(fresh)-35} more.")
     else:
