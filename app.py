@@ -820,6 +820,7 @@ with mtf_tab:
                     "CRT (HTF → Entry)": visible_mtf["HTF → LTF"],
                     "Entry Timeframe": visible_mtf["Entry Timeframe"],
                     "CISD": visible_mtf["CISD Status"],
+                    "Setup Stage": visible_mtf["Setup Stage"],
                     "M1 High": visible_mtf["CRT M1 High"],
                     "M1 Low": visible_mtf["CRT M1 Low"],
                     "M2 Sweep": visible_mtf["CRT Sweep"],
