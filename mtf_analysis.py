@@ -160,9 +160,10 @@ def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
         return empty
     # Use the latest post-CISD FVG as the provisional limit-entry zone.
     formed_i, zone_low, zone_high = zones[-1]
+    planned_mid = round(round(((zone_low + zone_high) / 2) / TICK_SIZE) * TICK_SIZE, 2)
     pending = {
-        "confirmed": False, "status": f"WAIT {tf} FVG RETEST",
-        "entry": None, "planned_entry": round((zone_low + zone_high) / 2, 2),
+        "confirmed": False, "invalidated": False, "status": f"WAIT {tf} FVG RETEST",
+        "entry": None, "planned_entry": planned_mid,
         "entry_time": None, "fvg_low": round(zone_low, 2),
         "fvg_high": round(zone_high, 2),
     }
@@ -171,6 +172,17 @@ def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
         touched = float(row.Low) <= zone_high and float(row.High) >= zone_low
         if not touched:
             continue
+        invalidated = (
+            float(row.Close) <= zone_low if direction == 1
+            else float(row.Close) >= zone_high
+        )
+        if invalidated:
+            return {
+                "confirmed": False, "invalidated": True,
+                "status": f"{tf} FVG INVALIDATED",
+                "entry": None, "planned_entry": None, "entry_time": None,
+                "fvg_low": round(zone_low, 2), "fvg_high": round(zone_high, 2),
+            }
         confirmed = (
             float(row.Close) > float(row.Open) and float(row.Close) > zone_low
             if direction == 1 else
@@ -180,7 +192,7 @@ def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
             return {
                 "confirmed": True, "status": f"{tf} FVG RETEST CONFIRMED",
                 "entry": round(float(row.Close), 2),
-                "planned_entry": round((zone_low + zone_high) / 2, 2),
+                "planned_entry": planned_mid,
                 "entry_time": data.index[i].strftime("%Y-%m-%d %H:%M"),
                 "fvg_low": round(zone_low, 2), "fvg_high": round(zone_high, 2),
             }
@@ -261,6 +273,14 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
     entry_setup = _find_fvg_retest(lower[lower.index > pd.Timestamp(cisd["time"])],
                                    direction, cisd["time"], entry_tf)
     fvg_formed = entry_setup["fvg_low"] is not None and entry_setup["fvg_high"] is not None
+    if entry_setup.get("invalidated"):
+        return {
+            **base, "Entry Zone": "FVG INVALIDATED",
+            "FVG Low": entry_setup["fvg_low"], "FVG High": entry_setup["fvg_high"],
+            "Setup Stage": f"REJECTED — {entry_tf} FVG INVALIDATED",
+            "Alignment": f"REJECTED — {entry_tf} FVG INVALIDATED",
+            "Entry Status": f"REJECTED — {entry_tf} FVG INVALIDATED",
+        }
     base.update({
         "Entry Zone": "FVG" if fvg_formed else "NOT FORMED",
         "FVG Low": entry_setup["fvg_low"], "FVG High": entry_setup["fvg_high"],
@@ -286,7 +306,8 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
         return {**base, "Alignment": "REJECTED — INVALID STOP", "Entry Status": "REJECTED"}
     t1, t2 = entry + direction * 2.0 * risk, entry + direction * TARGET_R_MULTIPLE * risk
     base.update({
-        "Entry Price": round(entry, 2), "Planned Entry": round(float(planned), 2),
+        "Entry Price": round(entry, 2) if entry_setup["confirmed"] else None,
+        "Planned Entry": round(float(planned), 2),
         "Entry Time": entry_setup["entry_time"],
         "Stop Loss": round(stop, 2), "Target": round(t2, 2),
         "Target 1 (2R)": round(t1, 2), "Target 2 (3R)": round(t2, 2),
