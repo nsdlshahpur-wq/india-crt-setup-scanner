@@ -73,8 +73,8 @@ GitHub Actions runs Python compilation and offline pytest checks on pushes and p
 
 ## Hourly automated Indian CRT monitoring
 
-- `.github/workflows/crt-bot.yml` runs the NIFTY 50 + BSE daily-CRT alert bot hourly on weekdays at 09:30, 10:30, ... 15:30 IST.
-- `.github/workflows/automatic-mtf-scanner.yml` runs the MTF CRT scanner hourly in the same session.
+- `.github/workflows/crt-bot.yml` runs the NIFTY 50 + BSE daily-CRT alert bot on weekdays at 09:00 IST, then 10:15, 11:15, 12:15, 13:15, 14:15 and 15:15 IST.
+- `.github/workflows/automatic-mtf-scanner.yml` runs the separate Index and Stock MTF scans on the same schedule. The 09:00 IST run is a pre-market snapshot; later runs occur during the trading session.
 - The MTF scanner rotates through the full NSE/BSE/SME + mapped-index universe in batches of 20 symbols per hourly run; it does **not** refresh every symbol in the entire universe every hour.
 - GitHub Actions cron is UTC-based, best-effort and may start late. Exchange holidays are not automatically calendar-filtered.
 - Telegram alerts require repository Actions secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
