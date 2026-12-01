@@ -1,4 +1,4 @@
-"""Monthly-Daily CRT scanner with FVG, IFVG, OB and BOB retest entries.
+"""Monthly-Daily CRT scanner with FVG, IFVG, OB, BOB and CISD retest entries.
 
 Mechanical OHLC definitions are explicit below. Only completed Monthly/Daily
 candles are used; this is a screening model, not a guaranteed trade signal.
@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-ZONE_PRIORITY = {"FVG": 0, "IFVG": 1, "OB": 2, "BOB": 3}
+ZONE_PRIORITY = {"FVG": 0, "IFVG": 1, "OB": 2, "BOB": 3, "CISD": 4}
 
 
 @dataclass(frozen=True)
@@ -213,13 +213,16 @@ def _collect_entry_zones(
     direction: int,
     config: ScanConfig,
 ) -> list[dict[str, Any]]:
-    """Find independent directional FVG, IFVG, OB and BOB zones.
+    """Find independent directional FVG, IFVG, OB, BOB and CISD zones.
 
     FVG: same-direction three-candle gap formed after CHoCH.
     IFVG: opposite three-candle gap closed through after CHoCH; then it flips.
     OB: nearest opposite-colour candle before the directional CHoCH candle.
     BOB: an older counter-direction block broken through its far edge in the
          trade direction after CHoCH.
+    CISD: after CHoCH, a directional candle closes beyond the open of the
+          latest opposing candle; that open becomes the CISD level. A later
+          retest of the level is required before entry confirmation.
     """
     zones: list[dict[str, Any]] = []
     start, ch, end = int(m3_start), int(choch_index), int(last_index)
@@ -295,6 +298,36 @@ def _collect_entry_zones(
         )
         if flip is not None:
             zones.append(_zone("BOB", data.Low.iloc[j], data.High.iloc[j], j, flip, flip_index=flip))
+
+    # CISD: a directional close through the open of the latest opposing candle.
+    # The CISD level becomes available only after that displacement candle closes;
+    # entry requires a later retest and a directional close back beyond the level.
+    for i in range(ch + 1, end + 1):
+        opposing_index = None
+        for j in range(i - 1, ch - 1, -1):
+            opposing = (
+                float(data.Close.iloc[j]) < float(data.Open.iloc[j])
+                if direction == 1 else float(data.Close.iloc[j]) > float(data.Open.iloc[j])
+            )
+            if opposing:
+                opposing_index = j
+                break
+        if opposing_index is None:
+            continue
+        cisd_level = float(data.Open.iloc[opposing_index])
+        displacement_confirmed = (
+            float(data.Close.iloc[i]) > cisd_level
+            if direction == 1 else float(data.Close.iloc[i]) < cisd_level
+        )
+        directional_candle = (
+            float(data.Close.iloc[i]) > float(data.Open.iloc[i])
+            if direction == 1 else float(data.Close.iloc[i]) < float(data.Open.iloc[i])
+        )
+        if displacement_confirmed and directional_candle:
+            zones.append(_zone(
+                "CISD", cisd_level, cisd_level, opposing_index, i,
+                cisd_level=cisd_level, displacement_index=i,
+            ))
 
     zones.sort(key=lambda z: (z["available_index"], ZONE_PRIORITY[z["type"]], z["origin_index"]))
     return zones
@@ -508,7 +541,7 @@ def scan_symbol(symbol: str, name: str, raw_data: pd.DataFrame, config: ScanConf
     elif stage == 1:
         setup = "Wait CHoCH"
     elif stage == 2:
-        setup = "Wait Retest" if available_zones else "Wait FVG/IFVG/OB/BOB"
+        setup = "Wait Retest" if available_zones else "Wait FVG/IFVG/OB/BOB/CISD"
     elif stage == 4:
         setup = "Target Hit"
     elif stage == 5:
@@ -544,16 +577,16 @@ def scan_symbol(symbol: str, name: str, raw_data: pd.DataFrame, config: ScanConf
             f"{choch_rule}; "
             + (f"{entry_zone_type} retest at {zone_low:.2f}-{zone_high:.2f} followed by directional Daily close."
                if stage in {3, 4, 5, 6, 7, 8, 9} and pd.notna(zone_low) and pd.notna(zone_high)
-               else ("CHoCH confirmed; waiting for a valid FVG/IFVG/OB/BOB retest and Daily confirmation."
+               else ("CHoCH confirmed; waiting for a valid FVG/IFVG/OB/BOB/CISD retest and same-timeframe confirmation."
                      if stage == 2 else
                      "Monthly sweep found; waiting for a confirmed Daily CHoCH." if stage == 1 else
                      "No fresh valid CRT entry under the current completed-candle rules."))
         ),
         "CHoCH Rule": choch_rule,
         "Entry Confirmation Rule": (
-            "Zone retest, then bullish Daily close above zone high"
+            "Same-entry-timeframe zone/level retest, then bullish candle close above the level"
             if direction == 1 else
-            "Zone retest, then bearish Daily close below zone low"
+            "Same-entry-timeframe zone/level retest, then bearish candle close below the level"
             if direction == -1 else "Not applicable"
         ),
         "Invalidation": ctx["m1_low"] if direction == 1 else (ctx["m1_high"] if direction == -1 else np.nan),
