@@ -143,11 +143,11 @@ def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
     """Find a post-CISD three-candle FVG and a later confirmed retest candle."""
     data = closed_bars(frame)
     empty = {"confirmed": False, "status": f"WAIT {tf} FVG RETEST", "entry": None,
-             "entry_time": None, "fvg_low": None, "fvg_high": None}
+             "planned_entry": None, "entry_time": None, "fvg_low": None, "fvg_high": None}
     if data.empty or cisd_time is None:
         return empty
     data = data[data.index > pd.Timestamp(cisd_time)]
-    if len(data) < 4:
+    if len(data) < 3:
         return {**empty, "status": f"WAIT {tf} FVG"}
     zones = []
     for i in range(2, len(data)):
@@ -156,25 +156,35 @@ def _find_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time,
             zones.append((i, float(a.High), float(c.Low)))
         elif direction == -1 and float(c.High) < float(a.Low):
             zones.append((i, float(c.High), float(a.Low)))
-    for formed_i, zone_low, zone_high in reversed(zones):
-        for i in range(formed_i + 1, len(data)):
-            row = data.iloc[i]
-            touched = float(row.Low) <= zone_high and float(row.High) >= zone_low
-            if not touched:
-                continue
-            confirmed = (
-                float(row.Close) > float(row.Open) and float(row.Close) > zone_low
-                if direction == 1 else
-                float(row.Close) < float(row.Open) and float(row.Close) < zone_high
-            )
-            if confirmed and i == len(data) - 1:
-                return {
-                    "confirmed": True, "status": f"{tf} FVG RETEST CONFIRMED",
-                    "entry": round(float(row.Close), 2),
-                    "entry_time": data.index[i].strftime("%Y-%m-%d %H:%M"),
-                    "fvg_low": round(zone_low, 2), "fvg_high": round(zone_high, 2),
-                }
-    return empty
+    if not zones:
+        return empty
+    # Use the latest post-CISD FVG as the provisional limit-entry zone.
+    formed_i, zone_low, zone_high = zones[-1]
+    pending = {
+        "confirmed": False, "status": f"WAIT {tf} FVG RETEST",
+        "entry": None, "planned_entry": round((zone_low + zone_high) / 2, 2),
+        "entry_time": None, "fvg_low": round(zone_low, 2),
+        "fvg_high": round(zone_high, 2),
+    }
+    for i in range(formed_i + 1, len(data)):
+        row = data.iloc[i]
+        touched = float(row.Low) <= zone_high and float(row.High) >= zone_low
+        if not touched:
+            continue
+        confirmed = (
+            float(row.Close) > float(row.Open) and float(row.Close) > zone_low
+            if direction == 1 else
+            float(row.Close) < float(row.Open) and float(row.Close) < zone_high
+        )
+        if confirmed and i == len(data) - 1:
+            return {
+                "confirmed": True, "status": f"{tf} FVG RETEST CONFIRMED",
+                "entry": round(float(row.Close), 2),
+                "planned_entry": round((zone_low + zone_high) / 2, 2),
+                "entry_time": data.index[i].strftime("%Y-%m-%d %H:%M"),
+                "fvg_low": round(zone_low, 2), "fvg_high": round(zone_high, 2),
+            }
+    return pending
 
 
 def _find_5m_fvg_retest(frame: pd.DataFrame, direction: int, cisd_time) -> dict[str, Any]:
@@ -201,7 +211,7 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
         "Sweep Direction": "—", "CISD Status": f"WAIT {entry_tf} CISD",
         "CISD Reference": None, "Entry-TF CHoCH": f"WAIT {entry_tf} CISD",
         "Entry Zone": "—", "FVG Low": None, "FVG High": None,
-        "Entry Price": None, "Entry Time": None, "Stop Loss": None,
+        "Entry Price": None, "Planned Entry": None, "Entry Time": None, "Stop Loss": None,
         "Target": None, "Target 1 (2R)": None, "Target 2 (3R)": None,
         "Risk Points": None, "RR": None, "Signal": "WAIT",
         "Alignment": "WAIT — CRT HISTORY", "Entry Status": "WAIT",
@@ -252,10 +262,12 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
                  "FVG Low": entry_setup["fvg_low"], "FVG High": entry_setup["fvg_high"],
                  "Alignment": f"WAIT — {entry_tf} FVG RETEST",
                  "Entry Status": entry_setup["status"]})
-    if not entry_setup["confirmed"]:
+    # Publish a provisional trade plan as soon as a post-CISD FVG exists.
+    # Keep Signal=WAIT until a completed retest candle confirms the entry.
+    planned = entry_setup.get("planned_entry")
+    if planned is None:
         return base
-
-    entry = float(entry_setup["entry"])
+    entry = float(entry_setup["entry"] if entry_setup["confirmed"] else planned)
     atr = _atr(lower)
     buffer = max(TICK_SIZE, atr * 0.10)
     sweep_extreme = m2_low if direction == 1 else m2_high
@@ -265,14 +277,24 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
         return {**base, "Alignment": "REJECTED — INVALID STOP", "Entry Status": "REJECTED"}
     t1, t2 = entry + direction * 2.0 * risk, entry + direction * TARGET_R_MULTIPLE * risk
     base.update({
-        "Entry Price": round(entry, 2), "Entry Time": entry_setup["entry_time"],
+        "Entry Price": round(entry, 2), "Planned Entry": round(float(planned), 2),
+        "Entry Time": entry_setup["entry_time"],
         "Stop Loss": round(stop, 2), "Target": round(t2, 2),
         "Target 1 (2R)": round(t1, 2), "Target 2 (3R)": round(t2, 2),
         "Risk Points": round(risk, 2), "RR": "1:2 / 1:3",
-        "Signal": "BUY" if direction == 1 else "SELL",
-        "Alignment": f"CRT SWEEP + {entry_tf} CISD + {entry_tf} FVG RETEST CONFIRMED",
-        "Entry Status": "ORDER",
     })
+    if entry_setup["confirmed"]:
+        base.update({
+            "Signal": "BUY" if direction == 1 else "SELL",
+            "Alignment": f"CRT SWEEP + {entry_tf} CISD + {entry_tf} FVG RETEST CONFIRMED",
+            "Entry Status": "ORDER",
+        })
+    else:
+        base.update({
+            "Signal": "WAIT",
+            "Alignment": f"CRT SWEEP + {entry_tf} CISD + FVG FORMED; RETEST PENDING",
+            "Entry Status": f"WAIT {entry_tf} FVG RETEST — PLAN ONLY",
+        })
     return base
 
 
