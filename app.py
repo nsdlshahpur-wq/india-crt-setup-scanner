@@ -706,8 +706,9 @@ with backtest_tab:
 with mtf_tab:
     st.header("🧭 CRT Multiple Time Frame Analysis")
     st.caption(
-        "Index और Stocks की सूची से एक या कई symbols चुनकर CRT MTF scan करें. "
-        "मौजूदा CRT Scanner और Backtest के नियम इससे नहीं बदलते।"
+        "Approved CRT → Entry mapping: Monthly→Daily, Weekly→4H, Daily→30M, 4H→5M और 1H→5M. "
+        "CISD और FVG retest दोनों mapped Entry timeframe पर जाँचे जाते हैं. "
+        "मौजूदा Daily CRT Scanner और Backtest के नियम इससे नहीं बदलते।"
     )
     mtf_universe_mode = st.radio(
         "किस सूची को स्कैन करना है? (क्लिक करें)",
