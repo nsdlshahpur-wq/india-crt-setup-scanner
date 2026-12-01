@@ -71,13 +71,16 @@ GitHub Actions runs Python compilation and offline pytest checks on pushes and p
 - `cisd_scanner.py` — CRT + CISD entry/backtest rules.
 - `gold_cisd_scanner.py` — Multi-asset futures CISD scanner.
 
-## Scheduled CRT monitoring bot
+## Hourly automated Indian CRT monitoring
 
-- `crt_bot.py` scans the NIFTY 50 index itself plus the BSE equity universe for fresh confirmed Daily CRT setups.
-- `.github/workflows/crt-bot.yml` schedules a best-effort scan on weekdays during the approximate Indian cash-market session.
+- `.github/workflows/crt-bot.yml` runs the NIFTY 50 + BSE daily-CRT alert bot on weekdays at 09:00 IST, then 10:15, 11:15, 12:15, 13:15, 14:15 and 15:15 IST.
+- `.github/workflows/automatic-mtf-scanner.yml` runs the separate Index and Stock MTF scans on the same schedule. The 09:00 IST run is a pre-market snapshot; later runs occur during the trading session.
+- The MTF scanner rotates through the full NSE/BSE/SME + mapped-index universe in batches of 20 symbols per hourly run; it does **not** refresh every symbol in the entire universe every hour.
+- GitHub Actions cron is UTC-based, best-effort and may start late. Exchange holidays are not automatically calendar-filtered.
 - Telegram alerts require repository Actions secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
-- GitHub Actions is not a continuously running 24/7 server. Runs can be delayed, quotas apply, and scans do not execute on weekends/holidays.
-- The bot never places or modifies orders.
+- Scan outputs are retained as GitHub Actions artifacts for 7 days.
+- Both bots are read-only and never place, modify or cancel broker orders.
+- The Streamlit page itself is not a persistent scheduler; scheduled jobs run independently in GitHub Actions while the dashboard is closed.
 
 ## Multi-Asset Futures CISD + FVG Scanner
 
