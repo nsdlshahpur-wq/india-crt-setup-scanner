@@ -5,13 +5,13 @@ import multi_symbol_scanner as multi
 
 def test_scan_symbol_delegates_to_all_five_configured_pairs(monkeypatch):
     expected = pd.DataFrame([
-        {"HTF → LTF": spec["HTF"] + " → " + spec["LTF"], "Signal": "WAIT"}
+        {"HTF → LTF": spec["CRT"] + " → " + spec["ENTRY"], "Signal": "WAIT"}
         for spec in multi.PAIR_SPECS
     ])
     monkeypatch.setattr(multi, "analyze_mtf_symbol", lambda symbol: (expected, {}))
     frame, errors = multi.scan_symbol("RELIANCE.NS")
     assert len(frame) == 5
-    assert list(frame["HTF → LTF"]) == [x["HTF"] + " → " + x["LTF"] for x in multi.PAIR_SPECS]
+    assert list(frame["HTF → LTF"]) == [x["CRT"] + " → " + x["ENTRY"] for x in multi.PAIR_SPECS]
     assert errors == {}
 
 
