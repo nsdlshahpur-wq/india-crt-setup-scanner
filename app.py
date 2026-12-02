@@ -820,6 +820,7 @@ with mtf_tab:
                     "CRT (HTF → Entry)": visible_mtf["HTF → LTF"],
                     "Entry Timeframe": visible_mtf["Entry Timeframe"],
                     "CISD": visible_mtf["CISD Status"],
+                    "Setup Stage": visible_mtf["Setup Stage"],
                     "M1 High": visible_mtf["CRT M1 High"],
                     "M1 Low": visible_mtf["CRT M1 Low"],
                     "M2 Sweep": visible_mtf["CRT Sweep"],
@@ -827,12 +828,20 @@ with mtf_tab:
                     "Entry-TF CHoCH": visible_mtf["Entry-TF CHoCH"],
                     "Entry Zone": visible_mtf["Entry Zone"].replace({"—": "NOT FORMED"}),
                     "Retest": visible_mtf["Entry Status"],
-                    "Entry": visible_mtf["Entry Price"],
+                    "Planned Entry": visible_mtf["Planned Entry"],
+                    "Entry (confirmed)": visible_mtf["Entry Price"],
                     "SL": visible_mtf["Stop Loss"],
-                    "Target": visible_mtf["Target"],
+                    "Target 1 (2R)": visible_mtf["Target 1 (2R)"],
+                    "Target 2 (3R)": visible_mtf["Target 2 (3R)"],
+                    "Risk Points": visible_mtf["Risk Points"],
                     "RR": visible_mtf["RR"],
                     "Signal": visible_mtf["Signal"],
                 })
+                st.caption(
+                    "Planned Entry FVG के midpoint पर है; SL CRT M2 sweep extreme के बाहर ATR buffer सहित है; "
+                    "Target 1 = 2R और Target 2 = 3R. Retest confirm होने तक Signal WAIT रहेगा. "
+                    "Entry (confirmed) केवल completed retest candle के बाद भरेगा।"
+                )
                 st.dataframe(compact_mtf, use_container_width=True, hide_index=True)
                 csv = compact_mtf.to_csv(index=False).encode("utf-8-sig")
                 st.download_button(
