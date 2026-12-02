@@ -100,7 +100,9 @@ def _find_cisd(frame: pd.DataFrame, direction: int, tf: str) -> dict[str, Any]:
     wait = f"WAIT {tf} CISD"
     if len(data) < 4:
         return {"confirmed": False, "time": None, "line": None, "status": wait}
-    for i in range(1, len(data)):
+    # Prefer the most recent valid CISD so stale historical shifts do not
+    # drive today's FVG search and trade plan.
+    for i in range(len(data) - 1, 0, -1):
         row = data.iloc[i]
         if direction == 1:
             if float(row.Close) <= float(row.Open):
