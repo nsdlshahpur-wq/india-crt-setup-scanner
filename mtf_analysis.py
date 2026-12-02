@@ -83,7 +83,7 @@ def download(ticker: str, period: str, interval: str) -> pd.DataFrame:
 def _atr(frame: pd.DataFrame, length: int = 14) -> float:
     data = clean_ohlc(frame)
     if len(data) < 2:
-        return TICK_SIZE
+        return 0.0
     prev_close = data.Close.shift(1)
     tr = pd.concat([
         data.High - data.Low,
@@ -91,7 +91,7 @@ def _atr(frame: pd.DataFrame, length: int = 14) -> float:
         (data.Low - prev_close).abs(),
     ], axis=1).max(axis=1)
     value = tr.rolling(length, min_periods=2).mean().iloc[-1]
-    return max(float(value) if pd.notna(value) else TICK_SIZE, TICK_SIZE)
+    return max(float(value) if pd.notna(value) else 0.0, 0.0)
 
 
 def _find_cisd(frame: pd.DataFrame, direction: int, tf: str) -> dict[str, Any]:
@@ -297,7 +297,14 @@ def analyze_crt_cisd_pair(crt_frame: pd.DataFrame, entry_frame: pd.DataFrame,
         return base
     entry = float(entry_setup["entry"] if entry_setup["confirmed"] else planned)
     atr = _atr(lower)
-    buffer = max(TICK_SIZE, atr * 0.10)
+    if not np.isfinite(atr) or atr <= 0:
+        return {
+            **base,
+            "Setup Stage": "WAIT — ATR NOT AVAILABLE",
+            "Alignment": "WAIT — ATR NOT AVAILABLE",
+            "Entry Status": "WAIT — ATR NOT AVAILABLE",
+        }
+    buffer = atr * 0.10
     sweep_extreme = m2_low if direction == 1 else m2_high
     stop = sweep_extreme - buffer if direction == 1 else sweep_extreme + buffer
     risk = entry - stop if direction == 1 else stop - entry
